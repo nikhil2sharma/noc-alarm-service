@@ -8,7 +8,7 @@ Run:  uv run mcp_server.py      (env: NOC_API, NOC_AGENT_USER, NOC_AGENT_PASSWOR
 import os
 
 import httpx
-from mcp.server.mcpserver import MCPServer   # mcp >= 2 (was FastMCP in 1.x)
+from mcp.server.mcpserver import MCPServer  # mcp >= 2 (was FastMCP in 1.x)
 
 API = os.getenv("NOC_API", "http://127.0.0.1:8000/api/v1")
 mcp = MCPServer("telecom-noc")
