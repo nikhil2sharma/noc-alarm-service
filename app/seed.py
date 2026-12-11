@@ -1,5 +1,8 @@
-"""Create demo users + MOCK alarms/KPIs:  uv run python -m app.seed
-Passwords come from env (SEED_ENGINEER_PASSWORD / SEED_AGENT_PASSWORD) with dev defaults."""
+"""Create demo users + synthetic alarms/KPIs: uv run python -m app.seed.
+
+Set SEED_ENGINEER_PASSWORD and SEED_AGENT_PASSWORD before running.
+No built-in or fallback credentials are provided.
+"""
 import os
 import random
 from datetime import UTC, datetime, timedelta
@@ -22,15 +25,25 @@ MOCK_ALARMS = [
 KPIS = {"attach_success_rate": (95, 99.9), "session_drop_rate": (0.1, 2.0), "cpu_util": (20, 90)}
 
 
+def _required_password(name: str) -> str:
+    value = os.getenv(name, "")
+    if len(value) < 16 or value.startswith("REPLACE_"):
+        raise RuntimeError(f"{name} must be set to a unique password of at least 16 characters.")
+    return value
+
+
 def run() -> None:
+    engineer_password = _required_password("SEED_ENGINEER_PASSWORD")
+    agent_password = _required_password("SEED_AGENT_PASSWORD")
     Base.metadata.create_all(engine)
     with SessionLocal() as db:
-        for name, role, env in (("engineer1", "noc_engineer", "SEED_ENGINEER_PASSWORD"),
-                                ("engineer2", "noc_engineer", "SEED_ENGINEER_PASSWORD"),
-                                ("noc-agent", "agent", "SEED_AGENT_PASSWORD")):
+        for name, role, password in (
+            ("engineer1", "noc_engineer", engineer_password),
+            ("engineer2", "noc_engineer", engineer_password),
+            ("noc-agent", "agent", agent_password),
+        ):
             if not db.scalar(select(User).where(User.username == name)):
-                db.add(User(username=name, role=role,
-                            password_hash=hash_password(os.getenv(env, "dev-password"))))
+                db.add(User(username=name, role=role, password_hash=hash_password(password)))
         if not db.scalar(select(Alarm).limit(1)):
             now = datetime.now(UTC)
             for i, (node, ntype, code, sev, txt) in enumerate(MOCK_ALARMS):
@@ -42,7 +55,7 @@ def run() -> None:
                         db.add(Kpi(node=node, name=name, value=round(random.uniform(lo, hi), 2),
                                    measured_at=now - timedelta(minutes=15 * m)))
         db.commit()
-    print("Seeded users (engineer1, engineer2, noc-agent) and mock alarms/KPIs.")
+    print("Seeded demo users and synthetic alarms/KPIs.")
 
 
 if __name__ == "__main__":
