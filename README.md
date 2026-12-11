@@ -1,89 +1,120 @@
-# noc-alarm-service
+# Telecom AI NOC Copilot — Alarm Management MVP
 
 [![CI](https://github.com/nikhil2sharma/noc-alarm-service/actions/workflows/ci.yml/badge.svg)](https://github.com/nikhil2sharma/noc-alarm-service/actions/workflows/ci.yml)
-![Python](https://img.shields.io/badge/python-3.11%2B-blue)
-![FastAPI](https://img.shields.io/badge/FastAPI-REST%20%2B%20JWT-009688)
-![MCP](https://img.shields.io/badge/MCP-server-7c3aed)
-![Tests](https://img.shields.io/badge/tests-13%20passing-success)
-![License](https://img.shields.io/badge/license-MIT-green)
+![Python](https://img.shields.io/badge/Python-3.11%2B-blue)
+![FastAPI](https://img.shields.io/badge/FastAPI-REST%20API-009688)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-supported-4169E1)
+![MCP](https://img.shields.io/badge/MCP-tools-7c3aed)
+![License](https://img.shields.io/badge/License-MIT-green)
 
-A FastAPI microservice for **mock 4G/5G NOC alarms and KPIs**, with an **MCP server** so AI assistants (Claude Desktop / Claude Code)
-can read alarms and KPIs and **propose** actions. The AI can never execute anything itself: a NOC engineer approves each proposal, and approval
-follows a **four-eyes rule** (nobody can approve their own proposal).
+**Author: Nikhil Sharma**
 
-> All data is mock (lab-style node names, public 3GPP concepts). No real operator or vendor data.
+A portfolio MVP demonstrating a secure-by-design alarm management API and an MCP interface for AI-assisted telecom operations. It uses synthetic lab data only. The AI-facing agent can read alarms and KPIs and submit action proposals; it cannot acknowledge, delete, approve, or execute operational changes.
+
+> **Data and safety:** All included nodes, alarms, KPIs, and examples are synthetic. Do not add employer/customer information, production logs, real network identifiers, credentials, or confidential topology to this public repository.
+
+## Architecture
 
 ```mermaid
 flowchart LR
-  C[MCP client<br/>Claude Desktop / Code] -- stdio --> M[mcp_server.py<br/>list_alarms · get_kpis · propose_action]
-  M -- REST + JWT<br/>role: agent --> A[FastAPI /api/v1]
-  E[NOC engineer<br/>Swagger / UI] -- REST + JWT<br/>role: noc_engineer --> A
-  A --> D[(Postgres)]
-  A -. proposal pending .-> E
-  E -. approve / reject<br/>four-eyes rule .-> A
+  C[MCP client] -- stdio --> M[MCP tools]
+  M -- REST + JWT / agent role --> A[FastAPI /api/v1]
+  E[NOC engineer / API client] -- REST + JWT / engineer role --> A
+  A --> D[(PostgreSQL or local SQLite)]
+  A -. pending proposal .-> E
+  E -. human approval / rejection .-> A
 ```
 
-## Features
-- Versioned REST API `/api/v1`, OpenAPI/Swagger at `/docs`
-- JWT auth (OAuth2 password flow) with **roles**: `agent` (read + propose) and `noc_engineer` (create, ack, soft-delete, approve)
-- Alarms: filter (severity, node_type, acknowledged), search `q`, **whitelisted sort**, pagination with a **page-size cap**
-- **Soft delete** for audit history; latest KPIs per node
-- **Human-in-the-loop** proposals: pending → approved/rejected (409 if already decided, 403 on self-approval)
-- Health probes `/health/live`, `/health/ready`; `X-Correlation-ID` and JSON access logs
-- 13 pytest tests, ruff, Docker, docker-compose (Postgres), GitHub Actions CI
-- Measured locally: `GET /api/v1/alarms` p50 ≈ 10.5 ms, p95 ≈ 12.7 ms (200 requests, SQLite, single worker)
+## Implemented in this MVP
 
-## Design decisions
-- **The agent never touches the database.** MCP tools call the same REST API as humans, with a low-privilege `agent` role, so every AI action goes through auth, validation and logs.
-- **AI proposes, humans approve.** Proposals start `pending`; only a `noc_engineer` can approve, and never their own proposal (four-eyes rule → `403`). A decided proposal can't be decided again (`409`).
-- **Least privilege by role.** `agent` can read and propose; `noc_engineer` can create, acknowledge, soft-delete and approve. Tested in `test_agent_cannot_ack_or_create`.
-- **Soft delete for audit.** Deleted alarms keep their history instead of disappearing.
-- **Safe list endpoints.** Sort fields are whitelisted and page size is capped, so a client (or an agent) can't run unbounded or arbitrary-column queries.
-- **Operable from day one.** Liveness/readiness probes, `X-Correlation-ID` on every request and JSON access logs.
+- Versioned FastAPI REST API at `/api/v1`, with OpenAPI docs at `/docs`.
+- JWT authentication and role-based access for `agent` and `noc_engineer`.
+- Alarm filtering, search, whitelisted sorting, pagination cap, acknowledgement, and soft deletion.
+- Latest KPI lookup for synthetic lab nodes.
+- Human-in-the-loop proposals with a four-eyes rule: the proposer cannot approve their own proposal.
+- MCP tools for listing alarms, reading KPIs, and proposing actions through the authenticated REST API.
+- Liveness/readiness endpoints, correlation IDs, structured request logs.
+- Dockerfile, Docker Compose PostgreSQL setup, pytest suite, Ruff and GitHub Actions CI.
 
-## Run locally (uv)
-```bash
-uv sync
-cp .env.example .env            # set SECRET_KEY
-uv run python -m app.seed       # demo users: engineer1, engineer2, noc-agent  (password from .env)
-uv run uvicorn app.main:app --reload
-# open http://localhost:8000/docs → Authorize → engineer1 / dev-password
-uv run pytest -q
-```
+## Not implemented yet
 
-## Run with Docker (Postgres)
-```bash
-cp .env.example .env
+These are roadmap items, not current capabilities: Alembic database migrations, Kafka event streaming, Redis caching/rate limiting, OpenTelemetry/Prometheus, Kubernetes/Helm deployment, vector search/RAG, LangChain, and LangGraph orchestration. The current app uses SQLAlchemy `create_all` for this learning MVP and is not presented as production-ready.
+
+## Prerequisites
+
+- Python 3.11+
+- `uv`
+- Docker Engine with Docker Compose (for the PostgreSQL path)
+
+## Local setup
+
+1. Copy the example environment file and replace every `REPLACE_...` value with unique secrets. Do not share or commit `.env`.
+
+   Windows PowerShell:
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+   macOS/Linux:
+   ```bash
+   cp .env.example .env
+   ```
+
+2. Create a random JWT secret of at least 32 characters and unique passwords of at least 16 characters for the engineer and agent accounts. Set the same agent password in `SEED_AGENT_PASSWORD` and `NOC_AGENT_PASSWORD`. Never use the example placeholders as credentials.
+
+3. Install dependencies, seed synthetic data, and start the API:
+
+   ```bash
+   uv sync
+   uv run python -m app.seed
+   uv run uvicorn app.main:app --reload
+   ```
+
+4. Open `http://127.0.0.1:8000/docs`. Sign in with username `engineer1` or `noc-agent` and the password you configured in `.env`.
+
+5. Run tests and lint:
+
+   ```bash
+   uv run pytest -q
+   uv run ruff check .
+   ```
+
+## Docker Compose (PostgreSQL)
+
+After configuring `.env` as above, run:
+
+```powershell
 docker compose up -d --build
 docker compose exec api python -m app.seed
 ```
 
-## Use from Claude (MCP)
-Add to Claude Desktop `claude_desktop_config.json` (or `claude mcp add` in Claude Code):
-```json
-{"mcpServers": {"telecom-noc": {
-  "command": "uv", "args": ["--directory", "/path/to/noc-alarm-service", "run", "mcp_server.py"],
-  "env": {"NOC_API": "http://127.0.0.1:8000/api/v1", "NOC_AGENT_USER": "noc-agent", "NOC_AGENT_PASSWORD": "dev-password"}}}}
-```
-Try: *“Show critical alarms, check KPIs of the affected node, and propose next steps.”* Then approve in Swagger as `engineer2`.
+The API is available at `http://127.0.0.1:8000/docs`. To stop containers, run `docker compose down`. Persistent PostgreSQL data remains in the named volume unless explicitly removed.
 
-## API
-| Method | Path | Role |
+## MCP client configuration
+
+Configure your MCP client to launch `mcp_server.py` from this repository. Provide `NOC_API`, `NOC_AGENT_USER`, and `NOC_AGENT_PASSWORD` through its local environment configuration. Do not paste passwords into README files, screenshots, issues, or chat messages.
+
+The MCP server uses the low-privilege agent account. It can read and propose only; human approval remains a separate API action.
+
+## API summary
+
+| Method | Path | Access |
 |---|---|---|
-| POST | /api/v1/token | – |
-| GET | /api/v1/alarms?severity=&node_type=&acknowledged=&q=&page=&per_page=&sort=&order= | any |
-| POST | /api/v1/alarms | noc_engineer |
-| GET | /api/v1/alarms/{id} | any |
-| PATCH | /api/v1/alarms/{id}/ack | noc_engineer |
-| DELETE | /api/v1/alarms/{id} (soft) | noc_engineer |
-| GET | /api/v1/kpis/{node} | any |
-| POST / GET | /api/v1/proposals | agent, noc_engineer / any |
-| POST | /api/v1/proposals/{id}/approve · /reject | noc_engineer (not the proposer) |
+| POST | `/api/v1/token` | Public login endpoint |
+| GET | `/api/v1/alarms` | Authenticated user |
+| POST | `/api/v1/alarms` | `noc_engineer` |
+| GET | `/api/v1/alarms/{id}` | Authenticated user |
+| PATCH | `/api/v1/alarms/{id}/ack` | `noc_engineer` |
+| DELETE | `/api/v1/alarms/{id}` (soft delete) | `noc_engineer` |
+| GET | `/api/v1/kpis/{node}` | Authenticated user |
+| POST / GET | `/api/v1/proposals` | Agent/engineer as authorized |
+| POST | `/api/v1/proposals/{id}/approve` or `/reject` | `noc_engineer`, not the proposer |
 
 ## Roadmap
-- [ ] Alembic migrations instead of `create_all`
-- [ ] Kafka `alarm.raised` events + correlator consumer (alarm → incident)
-- [ ] Redis cache + rate limiting for agent tool calls
-- [ ] OpenTelemetry tracing, Prometheus `/metrics`
-- [ ] Helm chart + kind deployment
-- [ ] LangGraph triage agent on top of the MCP tools
+
+- [ ] Replace startup `create_all` with Alembic migrations before multi-worker/replica deployment.
+- [ ] Add Kafka event streaming and alarm-to-incident correlation.
+- [ ] Add Redis-backed caching and rate limiting.
+- [ ] Add distributed tracing and metrics.
+- [ ] Add Kubernetes/Helm deployment.
+- [ ] Add retrieval-augmented knowledge support and LangGraph-based triage orchestration.
