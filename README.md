@@ -1,5 +1,8 @@
 # Telecom AI NOC Copilot — Alarm Management MVP
 
+> **This repository is archived.** Development continues in [Telecom-AI-NOC-Copilot](https://github.com/nikhil2sharma/Telecom-AI-NOC-Copilot), which supersedes it.
+
+
 [![CI](https://github.com/nikhil2sharma/noc-alarm-service/actions/workflows/ci.yml/badge.svg)](https://github.com/nikhil2sharma/noc-alarm-service/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/Python-3.11%2B-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-REST%20API-009688)
